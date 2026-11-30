@@ -1,17 +1,3 @@
----
-layout:
-  title:
-    visible: true
-  description:
-    visible: true
-  tableOfContents:
-    visible: true
-  outline:
-    visible: true
-  pagination:
-    visible: true
----
-
 # 🎉 New Features
 
 ## 1. Folder Management (Admin & User View)  
@@ -73,6 +59,10 @@ layout:
 ### Revamped Admin Assets Grid UI  
 - The Admin Assets Grid UI has been redesigned to move all **asset-specific configurations** into a dedicated **Settings panel**  
 - This enhancement improves usability and readability by keeping the grid focused on key information while providing easy access to detailed settings  
+
+### Dataset Refresh and Navigation Improvements
+- Dataset refresh now reports its completion or failure in a notification, so admins can close the progress dialog and continue working while the refresh runs.
+- Deep folder breadcrumbs in All Assets can be expanded from an ellipsis to show the full path. The landing page presents Reports before Favorites, and the Report Templates search field is labeled **Search Report Templates**.
 
 ### Other Enhancements  
 - Updated all database objects to use **UNIQUEIDENTIFIER** for ID columns to ensure consistency  
