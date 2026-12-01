@@ -111,6 +111,58 @@
         }
       }
     },
+    "/delete-sessions": {
+      "delete": {
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Permanently deletes multiple chat sessions and their histories.",
+        "parameters": [
+          {
+            "name": "reportId",
+            "in": "query",
+            "description": "Optional report identifier used to scope the sessions.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "datasetId",
+            "in": "query",
+            "description": "Optional dataset identifier used to scope the sessions.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content when all sessions are deleted."
+          },
+          "400": {
+            "description": "Bad Request: No valid session identifiers were provided, or a report or dataset identifier is required."
+          },
+          "404": {
+            "description": "Not Found: One or more sessions or the requested asset was not found."
+          }
+        }
+      }
+    },
     "/stop-session/{sessionId}": {
       "post": {
         "tags": [

@@ -1,0 +1,365 @@
+trigger: none
+pr: none
+
+parameters:
+  - name: baseCommit
+    displayName: 'Base Commit Hash (Full 40-character SHA)'
+    type: string
+    default: ''
+
+  - name: targetCommit
+    displayName: 'Target Commit Hash (Full 40-character SHA)'
+    type: string
+    default: ''
+
+pool:
+  vmImage: 'windows-latest'
+
+variables:
+  - group: EmbedFAST-Documentation-Secrets
+  - name: gitBookRepository
+    value: MAQGitBook/EmbedFAST
+  - name: gitBookBranch
+    value: gitbook-pipeline-branch
+  - name: gitBookFolder
+    value: EmbedFAST-GitBook
+
+resources:
+  repositories:
+    - repository: gitbook
+      type: github
+      name: ${{ variables.gitBookRepository }}
+      endpoint: GitHub-GitBook-Connection
+      ref: refs/heads/${{ variables.gitBookBranch }}
+
+stages:
+  - stage: Checkout
+    displayName: 'Checkout source and documentation repositories'
+    jobs:
+      - job: CheckoutRepositories
+        displayName: 'Checkout both repositories'
+        steps:
+          - checkout: self
+            path: s/EmbedFAST-SDK
+            clean: true
+            fetchDepth: 0
+
+          - checkout: gitbook
+            path: s/${{ variables.gitBookFolder }}
+            clean: true
+
+          - pwsh: |
+              $utf8Encoding = [System.Text.UTF8Encoding]::new()
+              $OutputEncoding = $utf8Encoding
+              [Console]::OutputEncoding = $utf8Encoding
+
+              $sdkPath = "$(Pipeline.Workspace)\s\EmbedFAST-SDK"
+              $docsPath = "$(Pipeline.Workspace)\s\$(gitBookFolder)"
+
+              Write-Host "Checking SDK repository..."
+              if (!(Test-Path $sdkPath)) {
+                  throw "SDK repository checkout failed."
+              }
+
+              Write-Host "Checking GitBook repository..."
+              if (!(Test-Path $docsPath)) {
+                  throw "GitBook repository checkout failed."
+              }
+
+              Write-Host "Both repositories checked out successfully."
+
+              Write-Host "SDK commit:"
+              git -C $sdkPath rev-parse HEAD
+
+              Write-Host "GitBook commit:"
+              git -C $docsPath rev-parse HEAD
+            displayName: 'Verify repository checkouts'
+
+          - pwsh: |
+              $utf8Encoding = [System.Text.UTF8Encoding]::new()
+              $OutputEncoding = $utf8Encoding
+              [Console]::OutputEncoding = $utf8Encoding
+
+              $sdkPath = "$(Pipeline.Workspace)\s\EmbedFAST-SDK"
+              $docsPath = "$(Pipeline.Workspace)\s\$(gitBookFolder)"
+
+              $diffScript = Join-Path $docsPath "scripts\Get-EmbedFastDiff.ps1"
+              $snapshot = Join-Path $env:AGENT_TEMPDIRECTORY "EmbedFAST-source-diff.md"
+
+              # Validate manually supplied commit parameters.
+              if ([string]::IsNullOrWhiteSpace($env:BASE_COMMIT)) {
+                  throw "Base Commit Hash is required."
+              }
+
+              if ([string]::IsNullOrWhiteSpace($env:TARGET_COMMIT)) {
+                  throw "Target Commit Hash is required."
+              }
+
+              Write-Host "Base commit: $($env:BASE_COMMIT)"
+              Write-Host "Target commit: $($env:TARGET_COMMIT)"
+
+              if (!(Test-Path $diffScript)) {
+                  throw "Diff script not found: $diffScript"
+              }
+
+              & $diffScript `
+                -SourceRoot $sdkPath `
+                -OutputPath $snapshot `
+                -BaseCommit $env:BASE_COMMIT `
+                -TargetCommit $env:TARGET_COMMIT
+
+              if (!(Test-Path $snapshot)) {
+                  throw "Diff snapshot was not generated."
+              }
+
+              if (Select-String -LiteralPath $snapshot -Pattern '^\[Diff snapshot truncated' -Quiet) {
+                  throw "The source diff snapshot is truncated; refusing to run Copilot with incomplete API changes."
+              }
+
+              Write-Host "Source diff snapshot generated successfully."
+              Write-Host "Snapshot: $snapshot"
+              Write-Host "Characters: $((Get-Content $snapshot -Raw).Length)"
+
+              if (Select-String -LiteralPath $snapshot -Pattern '^No source changes found\.$' -Quiet) {
+                  Write-Host "No C# source changes found; skipping remaining documentation workflow."
+                  Write-Host "##vso[task.setvariable variable=SkipDocumentation]true"
+                  Write-Host "##vso[task.setvariable variable=DocumentationChanges]false"
+              }
+              else {
+                  Write-Host "C# source changes detected. Continuing documentation workflow."
+                  Write-Host "##vso[task.setvariable variable=SkipDocumentation]false"
+              }
+            displayName: 'Generate SDK source diff snapshot'
+            env:
+              BASE_COMMIT: ${{ parameters.baseCommit }}
+              TARGET_COMMIT: ${{ parameters.targetCommit }}
+
+          - task: UseNode@1
+            displayName: 'Install Node.js 22'
+            condition: and(succeeded(), ne(variables['SkipDocumentation'], 'true'))
+            inputs:
+              version: '22.x'
+
+          - pwsh: |
+              $utf8Encoding = [System.Text.UTF8Encoding]::new()
+              $OutputEncoding = $utf8Encoding
+              [Console]::OutputEncoding = $utf8Encoding
+
+              npm install -g @github/copilot@1.0.114
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Copilot CLI installation failed."
+              }
+
+              Write-Host "Installed Copilot CLI version:"
+              copilot --version
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Copilot CLI version check failed."
+              }
+            displayName: 'Install GitHub Copilot CLI'
+            condition: and(succeeded(), ne(variables['SkipDocumentation'], 'true'))
+
+          - pwsh: |
+              $utf8Encoding = [System.Text.UTF8Encoding]::new()
+              $OutputEncoding = $utf8Encoding
+              [Console]::OutputEncoding = $utf8Encoding
+
+              if ([string]::IsNullOrWhiteSpace($env:COPILOT_GITHUB_TOKEN)) {
+                  throw "COPILOT_GITHUB_TOKEN is not available."
+              }
+
+              Write-Host "Copilot authentication token is available."
+            displayName: 'Verify Copilot authentication configuration'
+            condition: and(succeeded(), ne(variables['SkipDocumentation'], 'true'))
+            env:
+              COPILOT_GITHUB_TOKEN: $(COPILOT_GITHUB_TOKEN)
+
+          - pwsh: |
+              $utf8Encoding = [System.Text.UTF8Encoding]::new()
+              $OutputEncoding = $utf8Encoding
+              [Console]::OutputEncoding = $utf8Encoding
+
+              $docsPath = "$(Pipeline.Workspace)\s\$(gitBookFolder)"
+              $snapshot = Join-Path $env:AGENT_TEMPDIRECTORY "EmbedFAST-source-diff.md"
+
+              if (!(Test-Path $snapshot)) {
+                  throw "Source diff snapshot not found: $snapshot"
+              }
+
+              if (!(Test-Path (Join-Path $docsPath ".github\agents\api-doc-sync.agent.md"))) {
+                  throw "Documentation agent file not found."
+              }
+
+              $copilotSnapshot = Join-Path $docsPath "EmbedFAST-source-diff.md"
+              Copy-Item -Path $snapshot -Destination $copilotSnapshot -Force
+              $copilotDocsPath = $docsPath.Replace('\', '/')
+
+              $prompt = @"
+              Read the SDK source diff snapshot at '$copilotSnapshot'.
+
+              Update only the GitBook pages directly affected by documented behavior changes.
+              Follow the instructions in the api-doc-sync agent file.
+              Do not edit SDK source code, run Git commands, or commit or push changes.
+              Do not execute shell commands or attempt to run validation scripts.
+              "@
+
+              Push-Location $docsPath
+              try {
+                  copilot `
+                    --agent api-doc-sync `
+                    --allow-tool "write($copilotDocsPath/**)" `
+                    -p $prompt
+
+                  if ($LASTEXITCODE -ne 0) {
+                      throw "Copilot documentation generation failed."
+                  }
+              }
+              finally {
+                  if (Test-Path $copilotSnapshot) {
+                      Remove-Item $copilotSnapshot -Force
+                  }
+                  Pop-Location
+              }
+            displayName: 'Generate GitBook documentation with Copilot'
+            condition: and(succeeded(), ne(variables['SkipDocumentation'], 'true'))
+            env:
+              COPILOT_GITHUB_TOKEN: $(COPILOT_GITHUB_TOKEN)
+
+          - pwsh: |
+              $utf8Encoding = [System.Text.UTF8Encoding]::new()
+              $OutputEncoding = $utf8Encoding
+              [Console]::OutputEncoding = $utf8Encoding
+
+              $docsPath = "$(Pipeline.Workspace)\s\$(gitBookFolder)"
+
+              Write-Host "Checking GitBook working tree..."
+
+              git -C $docsPath status --short
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Unable to inspect GitBook working tree."
+              }
+
+              if (Test-Path (Join-Path $docsPath "EmbedFAST-source-diff.md")) {
+                  throw "Temporary diff snapshot was not cleaned up."
+              }
+
+              Write-Host "GitBook working tree inspection completed."
+            displayName: 'Verify GitBook repository changes'
+            condition: and(succeeded(), ne(variables['SkipDocumentation'], 'true'))
+
+          - pwsh: |
+              $utf8Encoding = [System.Text.UTF8Encoding]::new()
+              $OutputEncoding = $utf8Encoding
+              [Console]::OutputEncoding = $utf8Encoding
+
+              $docsPath = "$(Pipeline.Workspace)\s\$(gitBookFolder)"
+
+              # Check whether Copilot generated documentation changes.
+              $changes = @(git -C $docsPath status --porcelain=v1 --untracked-files=all)
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Unable to check GitBook repository status."
+              }
+
+              if (!$changes) {
+                  Write-Host "No documentation changes detected. Skipping branch creation."
+                  Write-Host "##vso[task.setvariable variable=DocumentationChanges]false"
+                  exit 0
+              }
+
+              # Reject anything outside the allowed Markdown documentation scope.
+              $changedPaths = @(
+                  foreach ($change in $changes) {
+                      if ($change.Length -lt 4) {
+                          throw "Could not parse Git status entry: $change"
+                      }
+
+                      $statusPath = $change.Substring(3)
+                      if ($statusPath -match ' -> ') {
+                          $statusPath -split ' -> '
+                      }
+                      else {
+                          $statusPath
+                      }
+                  }
+              )
+
+              $invalidPaths = @(
+                  $changedPaths | Where-Object {
+                      $normalizedPath = $_.Replace('\', '/')
+                      $normalizedPath -notmatch '(?i)\.md$' -or
+                      $normalizedPath -match '(?i)^(?:\.github/|scripts/)|^\.gitbook\.yaml$'
+                  }
+              )
+
+              if ($invalidPaths.Count -gt 0) {
+                  throw "Copilot changed files outside the allowed Markdown scope: $($invalidPaths -join ', ')"
+              }
+
+              # Generate a unique UTC-based branch name.
+              $timestamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
+              $branchName = "api-documentation-$timestamp"
+
+              Write-Host "Creating branch: $branchName"
+
+              git -C $docsPath switch -c $branchName
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Failed to create documentation branch."
+              }
+
+              # Configure commit identity.
+              git -C $docsPath config user.name "Azure Pipelines"
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Failed to configure Git user name."
+              }
+
+              git -C $docsPath config user.email "azure-pipelines@users.noreply.github.com"
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Failed to configure Git user email."
+              }
+
+              # Stage documentation changes.
+              git -C $docsPath add -A -- $changedPaths
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Failed to stage documentation changes."
+              }
+
+              # Commit documentation changes.
+              git -C $docsPath commit -m "feat(docs): update API documentation"
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Failed to commit documentation changes."
+              }
+
+              # Authenticate securely using the GitHub repository token.
+              $token = $env:GITHUB_REPO_TOKEN
+
+              if ([string]::IsNullOrWhiteSpace($token)) {
+                  throw "GITHUB_REPO_TOKEN is not available."
+              }
+
+              $credentials = [Convert]::ToBase64String(
+                  [Text.Encoding]::ASCII.GetBytes("x-access-token:$token")
+              )
+              Write-Host "##vso[task.setsecret]$credentials"
+
+              $header = "AUTHORIZATION: basic $credentials"
+
+              git -C $docsPath -c "http.extraheader=$header" push origin "HEAD:refs/heads/$branchName"
+
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Failed to push documentation branch to GitHub."
+              }
+
+              Write-Host "Documentation branch pushed successfully."
+
+              Write-Host "##vso[task.setvariable variable=DocumentationChanges]true"
+              Write-Host "##vso[task.setvariable variable=DocumentationBranch]$branchName"
+
+            displayName: 'Create and push documentation branch'
+            condition: and(succeeded(), ne(variables['SkipDocumentation'], 'true'))
+            env:
+              GITHUB_REPO_TOKEN: $(GITHUB_REPO_TOKEN)
