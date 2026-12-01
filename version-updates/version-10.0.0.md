@@ -48,11 +48,23 @@ layout:
 - We have introduced **database-level logging** for all updates made to semantic models through EmbedFAST  
 - Any changes such as creating, editing, or deleting **measures, columns, tables, or relationships** are now fully logged for audit and tracking purposes  
 
+## 4. Semantic Model Change Tracking  
+- We have introduced **database-level logging** for all updates made to semantic models through EmbedFAST  
+- Any changes such as creating, editing, or deleting **measures, columns, tables, or relationships** are now fully logged for audit and tracking purposes  
+
 ![Semantic Model Change Tracking](../.gitbook/assets/image8.jpg)
 
 ---
 
+## 5. Single-Visual Export and Dataset Refresh Feedback
+- Users can export an individual visual from a supported Power BI report as **PDF**, **PPTX**, or **PNG**, selecting the current page or all pages.
+- Admins receive progress and completion or failure notifications for dataset refreshes; they can close the in-progress dialog and continue working.
+
 # ⚙️ Enhancements  
+
+### User and Admin View Improvements
+- Long folder paths can be expanded from the breadcrumb ellipsis. Export History now includes clearer search and access guidance, and its search ignores leading and trailing spaces.
+- The Report Templates search field is labeled **Search Report Templates**, and folder and report descriptions cannot contain only spaces.
 
 ### Exports Enhancements  
 - Refactored the **DAX query generation logic** to improve maintainability and reliability  
