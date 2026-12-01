@@ -74,6 +74,10 @@ layout:
 - The Admin Assets Grid UI has been redesigned to move all **asset-specific configurations** into a dedicated **Settings panel**  
 - This enhancement improves usability and readability by keeping the grid focused on key information while providing easy access to detailed settings  
 
+### Dataset Refresh and Single-Visual Export
+- Admins see refresh progress and receive a notification when a dataset refresh succeeds or fails.
+- Users can export an individual visual as PDF, PPTX, or PNG from eligible Power BI reports.
+
 ### Other Enhancements  
 - Updated all database objects to use **UNIQUEIDENTIFIER** for ID columns to ensure consistency  
 - Enhanced the **Edit Semantic Model feature UI** to align with the overall portal look and feel and ensure consistency with other features  
