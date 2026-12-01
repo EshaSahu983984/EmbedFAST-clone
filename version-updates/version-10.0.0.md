@@ -52,6 +52,11 @@ layout:
 
 ---
 
+## 5. Single Visual Export  
+- Users can export an individual report visual as **PDF, PPTX, or PNG** when the option is available for the report.
+
+---
+
 # ⚙️ Enhancements  
 
 ### Exports Enhancements  
@@ -77,6 +82,7 @@ layout:
 ### Other Enhancements  
 - Updated all database objects to use **UNIQUEIDENTIFIER** for ID columns to ensure consistency  
 - Enhanced the **Edit Semantic Model feature UI** to align with the overall portal look and feel and ensure consistency with other features  
+- Added guidance to Export History for finding exports by report name and downloading them.
 
 ---
 
