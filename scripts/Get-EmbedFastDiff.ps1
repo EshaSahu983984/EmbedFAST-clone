@@ -12,7 +12,6 @@ param(
 $ErrorActionPreference = 'Stop'
 $utf8Encoding = [System.Text.UTF8Encoding]::new()
 $OutputEncoding = $utf8Encoding
-[Console]::OutputEncoding = $utf8Encoding
 
 # Resolve source repository.
 if ([string]::IsNullOrWhiteSpace($SourceRoot)) {
