@@ -43,13 +43,54 @@ function Invoke-Git {
         [string[]]$Arguments
     )
 
-    $output = & git -C $SourceRoot @Arguments
+    $gitPath = (Get-Command git -CommandType Application -ErrorAction Stop |
+        Select-Object -First 1).Source
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Git command failed: git $($Arguments -join ' ')`n$($output -join "`n")"
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+    $startInfo.FileName = $gitPath
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $startInfo.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
+
+    foreach ($argument in (@('-C', $SourceRoot) + $Arguments)) {
+        [void]$startInfo.ArgumentList.Add($argument)
     }
 
-    return @($output | ForEach-Object { [string]$_ })
+    $process = [System.Diagnostics.Process]::new()
+    $process.StartInfo = $startInfo
+
+    try {
+        if (-not $process.Start()) {
+            throw "Could not start Git."
+        }
+
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+
+        $output = $stdoutTask.GetAwaiter().GetResult()
+        $errorOutput = $stderrTask.GetAwaiter().GetResult()
+
+        if ($process.ExitCode -ne 0) {
+            throw "Git command failed: git $($Arguments -join ' ')`n$output$errorOutput"
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace($errorOutput)) {
+            Write-Warning $errorOutput.TrimEnd()
+        }
+
+        if ([string]::IsNullOrEmpty($output)) {
+            return @()
+        }
+
+        return @($output.TrimEnd([char[]]"`r`n") -split '\r?\n')
+    }
+    finally {
+        $process.Dispose()
+    }
 }
 
 # Resolve repository root.
