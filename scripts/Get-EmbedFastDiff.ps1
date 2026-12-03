@@ -199,22 +199,39 @@ else {
     $sections.Add("## Source patch")
     $sections.Add("")
 
+    # Store pathspecs outside the command line to avoid Windows command-line length limits.
     $pathspecs = @($usefulChangedPaths | ForEach-Object { ":(literal)$_" })
+    $pathspecFile = [System.IO.Path]::GetTempFileName()
 
-    if ($BaseCommit -and $TargetCommit) {
-        $diffArguments = @(
-            'diff', '--no-ext-diff', '--no-color', '--unified=3',
-            $comparison, '--'
-        ) + $pathspecs
-    }
-    else {
-        $diffArguments = @(
-            'diff', '--cached', '--no-ext-diff', '--no-color',
-            '--unified=3', 'HEAD', '--'
-        ) + $pathspecs
-    }
+    try {
+        $pathspecContent = ($pathspecs -join [char]0) + [char]0
+        [System.IO.File]::WriteAllBytes(
+            $pathspecFile,
+            $utf8Encoding.GetBytes($pathspecContent)
+        )
 
-    $stagedDiff = Invoke-Git -Arguments $diffArguments
+        if ($BaseCommit -and $TargetCommit) {
+            $diffArguments = @(
+                'diff', '--no-ext-diff', '--no-color', '--unified=3',
+                $comparison,
+                "--pathspec-from-file=$pathspecFile",
+                '--pathspec-file-nul'
+            )
+        }
+        else {
+            $diffArguments = @(
+                'diff', '--cached', '--no-ext-diff', '--no-color',
+                '--unified=3', 'HEAD',
+                "--pathspec-from-file=$pathspecFile",
+                '--pathspec-file-nul'
+            )
+        }
+
+        $stagedDiff = Invoke-Git -Arguments $diffArguments
+    }
+    finally {
+        [System.IO.File]::Delete($pathspecFile)
+    }
 
     if ($stagedDiff.Count -gt 0) {
         $sections.Add(
