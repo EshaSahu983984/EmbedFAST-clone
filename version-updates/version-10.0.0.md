@@ -55,6 +55,9 @@ layout:
 # ⚙️ Enhancements  
 
 ### Exports Enhancements  
+- Added single-visual export for supported reports, allowing users to export a current or all-pages selection as PDF, PPTX, or PNG  
+- Updated Report Templates search and Export History guidance and access messaging  
+- Added clear dataset refresh progress and completion or failure notifications  
 - Refactored the **DAX query generation logic** to improve maintainability and reliability  
 - Added support for **Type 6 filters**, enabling hierarchy-based filtering in slicers  
 - Updated column handling to **preserve visual column names** in exported files  
