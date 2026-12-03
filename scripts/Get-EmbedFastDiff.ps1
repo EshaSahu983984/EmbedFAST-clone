@@ -199,39 +199,59 @@ else {
     $sections.Add("## Source patch")
     $sections.Add("")
 
-    # Store pathspecs outside the command line to avoid Windows command-line length limits.
+    # Batch pathspecs to keep each Git command below Windows' command-line limit.
     $pathspecs = @($usefulChangedPaths | ForEach-Object { ":(literal)$_" })
-    $pathspecFile = [System.IO.Path]::GetTempFileName()
+    $pathspecBatches = [System.Collections.Generic.List[string[]]]::new()
+    $currentBatch = [System.Collections.Generic.List[string]]::new()
+    $currentBatchLength = 0
+    $maxBatchArgumentLength = 12000
 
-    try {
-        $pathspecContent = ($pathspecs -join [char]0) + [char]0
-        [System.IO.File]::WriteAllBytes(
-            $pathspecFile,
-            $utf8Encoding.GetBytes($pathspecContent)
+    foreach ($pathspec in $pathspecs) {
+        $argumentLength = $pathspec.Length + 4
+
+        if ($argumentLength -gt $maxBatchArgumentLength) {
+            throw "A changed file path is too long to pass to Git: '$pathspec'"
+        }
+
+        if ($currentBatch.Count -gt 0 -and
+            ($currentBatchLength + $argumentLength) -gt $maxBatchArgumentLength) {
+            $pathspecBatches.Add($currentBatch.ToArray())
+            $currentBatch = [System.Collections.Generic.List[string]]::new()
+            $currentBatchLength = 0
+        }
+
+        $currentBatch.Add($pathspec)
+        $currentBatchLength += $argumentLength
+    }
+
+    if ($currentBatch.Count -gt 0) {
+        $pathspecBatches.Add($currentBatch.ToArray())
+    }
+
+    if ($BaseCommit -and $TargetCommit) {
+        $diffPrefix = @(
+            'diff', '--no-ext-diff', '--no-color', '--unified=3',
+            $comparison, '--'
         )
-
-        if ($BaseCommit -and $TargetCommit) {
-            $diffArguments = @(
-                'diff', '--no-ext-diff', '--no-color', '--unified=3',
-                $comparison,
-                "--pathspec-from-file=$pathspecFile",
-                '--pathspec-file-nul'
-            )
-        }
-        else {
-            $diffArguments = @(
-                'diff', '--cached', '--no-ext-diff', '--no-color',
-                '--unified=3', 'HEAD',
-                "--pathspec-from-file=$pathspecFile",
-                '--pathspec-file-nul'
-            )
-        }
-
-        $stagedDiff = Invoke-Git -Arguments $diffArguments
     }
-    finally {
-        [System.IO.File]::Delete($pathspecFile)
+    else {
+        $diffPrefix = @(
+            'diff', '--cached', '--no-ext-diff', '--no-color',
+            '--unified=3', 'HEAD', '--'
+        )
     }
+
+    $diffLines = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($pathspecBatch in $pathspecBatches) {
+        $batchDiff = Invoke-Git -Arguments ($diffPrefix + $pathspecBatch)
+
+        foreach ($line in $batchDiff) {
+            $diffLines.Add([string]$line)
+        }
+    }
+
+    $stagedDiff = $diffLines.ToArray()
 
     if ($stagedDiff.Count -gt 0) {
         $sections.Add(
